@@ -20,6 +20,7 @@ import com.lagradost.cloudstream3.app
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.regex.Pattern
+import java.net.URLEncoder
 
 class AnimeYTX : MainAPI() {
     private val TAG = "AnimeYTX"
@@ -118,18 +119,17 @@ class AnimeYTX : MainAPI() {
         }
     }
 
-    // override suspend fun search(query: String, page: Int): SearchResponseList? {
-    //     val url = if (page <= 1) "$mainUrl/?s=$query" else "$mainUrl/page/$page/?s=$query"
-    //     val document = app.get(url).document
+    override suspend fun search(query: String, page: Int): SearchResponseList {
+        val encoded  = URLEncoder.encode(query, "UTF-8")
+        val url      = if (page <= 1) "$mainUrl/?s=$encoded" else "$mainUrl/page/$page/?s=$encoded"
+        val document = app.get(url, headers = mapOf("Referer" to "$mainUrl/")).document
+        val items    = document.select("article.aniyt-anime-card").mapNotNull { it.toTvSearchResult() }
+        val hasNext  = document.selectFirst(".aniyt-pagination a.next") != null
 
-    //     val items = document.select("article.bs").mapNotNull {
-    //         it.toSearchResult()
-    //     }
+        return newSearchResponseList(items, hasNext)
+    }
 
-    //     return newSearchResponseList(items)
-    // }
-
-    override suspend fun quickSearch(query: String): List<SearchResponse>? = search(query)
+    override suspend fun quickSearch(query: String): List<SearchResponse>? = search(query, 1).items
 
     override suspend fun load(url: String): LoadResponse? {
         val headers = mapOf(

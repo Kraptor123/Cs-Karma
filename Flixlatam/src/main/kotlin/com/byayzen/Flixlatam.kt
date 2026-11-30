@@ -4,6 +4,7 @@ package com.byayzen
 
 import android.util.Log
 import com.fasterxml.jackson.annotation.JsonProperty
+import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
@@ -245,17 +246,23 @@ class Flixlatam : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val episodeMatch = Regex("""#s(\d+)-e(\d+)$""").find(data)
-        val pageUrl      = if (episodeMatch != null) {
-            "${data.substringBefore("#")}/temporada/${episodeMatch.groupValues[1]}/capitulo/${episodeMatch.groupValues[2]}"
+        val episodeMatch = Regex("""/(serie|anime)/([^/#]+)#s(\d+)-e(\d+)$""").find(data)
+        val pageUrl      = data.substringBefore("#")
+        val document     = if (episodeMatch != null) {
+            val (type, slug, season, episode) = episodeMatch.destructured
+            val episodeJson = app.get(
+                "$mainUrl/api/episodio/$type/$slug/$season/$episode",
+                headers = mapOf("Referer" to pageUrl, "Accept" to "application/json")
+            ).parsedSafe<EpisodeResponse>()
+            val html = episodeJson?.html?.takeIf { episodeJson.success == true } ?: return false
+            Jsoup.parse(html)
         } else {
-            data
+            app.get(pageUrl, headers = mapOf("Referer" to mainUrl)).document
         }
 
-        val response  = app.get(pageUrl, headers = mapOf("Referer" to mainUrl))
-        val iframeUrl = response.document.selectFirst("div.play iframe")?.attr("src")
-            ?: response.document.selectFirst("iframe[src*='embed69']")?.attr("src")
-            ?: response.document.selectFirst("iframe[src*='/vidurl/']")?.attr("src")
+        val iframeUrl = document.selectFirst("div.play iframe")?.attr("src")
+            ?: document.selectFirst("iframe[src*='embed69']")?.attr("src")
+            ?: document.selectFirst("iframe[src*='/vidurl/']")?.attr("src")
             ?: return false
 
         val finalIframeUrl = fixUrlNull(iframeUrl) ?: return false
@@ -326,4 +333,9 @@ class Flixlatam : MainAPI() {
             null
         }
     }
+
+    data class EpisodeResponse(
+        @JsonProperty("success") val success: Boolean? = null,
+        @JsonProperty("html")    val html: String?     = null
+    )
 }

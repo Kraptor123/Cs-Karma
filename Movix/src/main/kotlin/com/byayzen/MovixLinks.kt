@@ -11,6 +11,8 @@ import kotlinx.serialization.json.Json.Default.parseToJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import java.net.URLEncoder
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 object MovixLinks {
     fun isvalidresponse(response: String): Boolean {
@@ -24,7 +26,6 @@ object MovixLinks {
             "players",
             "links",
             "purstream_id",
-            "frembed",
             "wiflix",
             "swiftflow"
         )
@@ -99,36 +100,6 @@ object MovixLinks {
     }
 
 
-    suspend fun parseJ1F(
-        response: String,
-        mainUrl: String,
-        subtitlecallback: (SubtitleFile) -> Unit,
-        callback: (ExtractorLink) -> Unit
-    ) {
-        Log.d("Movix_J1F", "J1F başladı")
-        val links = mutableListOf<String>()
-        try {
-            val json = parseToJsonElement(response).jsonObject
-            val players = json["players"]?.jsonObject ?: return
-            val vf = players["vf"]?.jsonArray
-            val vostfr = players["vostfr"]?.jsonArray
-            listOfNotNull(vf, vostfr).flatten().forEach { element ->
-                val rawUrl = element.jsonObject["url"]?.toString()?.trim('"')
-                if (!rawUrl.isNullOrBlank()) {
-                    if (rawUrl.startsWith("http")) {
-                        links.add(rawUrl)
-                    } else {
-                        val decodedUrl = base64Decode(rawUrl)
-                        if (decodedUrl.isNotBlank()) links.add(decodedUrl)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.d("Movix_J1F", "J1F hata verdi: ${e.message}")
-        }
-        Log.d("Movix_J1F", "J1F bitti. Bulunan linkler ${links.size}")
-        processlinks("J1F", links.distinct(), mainUrl, subtitlecallback, callback)
-    }
 
     suspend fun parsecpasmal(
         response: String,
@@ -227,24 +198,6 @@ object MovixLinks {
         )
     }
 
-    suspend fun parsefrembed(
-        response: String,
-        mainUrl: String,
-        subtitlecallback: (SubtitleFile) -> Unit,
-        callback: (ExtractorLink) -> Unit
-    ) {
-        val links = mutableListOf<String>()
-        tryParseJson<FrembedResponse>(response)?.result?.items?.forEach {
-            it.link?.let(links::add)
-        }
-        processlinks(
-            "Frembed",
-            links.distinct().filter { it.isNotBlank() },
-            mainUrl,
-            subtitlecallback,
-            callback
-        )
-    }
 
     suspend fun parseswiftflow(
         response: String,
@@ -451,18 +404,26 @@ object MovixLinks {
         }
         Log.d("Movix", "$brand ${links.size}")
         val cleanbrand = if (brand.contains("Movix")) "Movix" else brand
-        links.forEach { link ->
-            Log.d("Movix", link)
-            if (link.contains("kokoflix.lol") || link.contains("kakaflix.lol")) {
-                Kokoflix.invoke(link, mainUrl, subtitlecallback, callback)
-                Log.d("Movix", "[$brand] Bulundu (Kokoflix): $link")
-            } else if (link.contains("onregardeou.site")) {
-                OnRegardeOu.invoke(link, mainUrl, subtitlecallback, callback)
-                Log.d("Movix", "[$brand] Bulundu (OnRegardeOu): $link")
-            } else {
-                val referer = if (brand == "FStream") mainUrl else ""
-                loadcustomextractor(cleanbrand, link, referer, subtitlecallback, callback)
-                Log.d("Movix", "[$brand] İşleniyor: $link")
+        coroutineScope {
+            links.forEach { link ->
+                launch {
+                    try {
+                        Log.d("Movix", link)
+                        if (link.contains("kokoflix.lol") || link.contains("kakaflix.lol")) {
+                            Kokoflix.invoke(link, mainUrl, subtitlecallback, callback)
+                            Log.d("Movix", "[$brand] Bulundu (Kokoflix): $link")
+                        } else if (link.contains("onregardeou.site")) {
+                            OnRegardeOu.invoke(link, mainUrl, subtitlecallback, callback)
+                            Log.d("Movix", "[$brand] Bulundu (OnRegardeOu): $link")
+                        } else {
+                            val referer = if (brand == "FStream") mainUrl else ""
+                            loadcustomextractor(cleanbrand, link, referer, subtitlecallback, callback)
+                            Log.d("Movix", "[$brand] İşleniyor: $link")
+                        }
+                    } catch (e: Exception) {
+                        Log.d("Movix", "[$brand] $link: ${e.message}")
+                    }
+                }
             }
         }
     }

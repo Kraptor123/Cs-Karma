@@ -329,6 +329,7 @@ class Streamed() : MainAPI() {
             Log.d("Ayzen", "${streamsToProcess.size}")
 
             val processedStreams = mutableSetOf<String>()
+            var found            = false
 
             streamsToProcess.forEachIndexed { idx, (stream, sourceType) ->
                 try {
@@ -337,23 +338,23 @@ class Streamed() : MainAPI() {
                         processedStreams.add(embedUrl)
 
                         Log.d("Ayzen", embedUrl)
-                        loadExtractor(
-                            url = embedUrl,
-                            referer = mainUrl,
-                            subtitleCallback = { sub ->
-                                subtitleCallback.invoke(sub)
-                            },
-                            callback = { link ->
-                                callback.invoke(link)
-                            }
-                        )
+                        val linkCallback: (ExtractorLink) -> Unit = { link ->
+                            found = true
+                            callback.invoke(link)
+                        }
+                        if (!loadExtractor(embedUrl, mainUrl, subtitleCallback, linkCallback)) {
+                            val embedHost = java.net.URI(embedUrl).let { "${it.scheme}://${it.host}" }
+                            object : EmbedStreams() {
+                                override val mainUrl = embedHost
+                            }.getUrl(embedUrl, mainUrl, subtitleCallback, linkCallback)
+                        }
                     }
                 } catch (e: Exception) {
                     Log.e("Ayzen", "$idx")
                 }
             }
 
-            return@withContext true
+            return@withContext found
         } catch (e: Exception) {
             Log.e("Streamed", "İframe yok")
             return@withContext false

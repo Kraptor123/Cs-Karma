@@ -307,21 +307,17 @@ class Movix : MainAPI() {
         val movieRequests = if (type == "movie") listOf(
             "FStream" to "$apibase/fstream/$type/$id",
             "Wiflix" to "$apibase/wiflix/$type/$id",
-            "J1F" to "$apibase/j1f/$type/$id",
             "Cpasmal" to "$apibase/cpasmal/$type/$id",
             "Purstream" to "$apibase/purstream/movie/$id/stream",
             "SwiftFlow" to "$apibase/swiftflow/movie/$id",
-            "KissKh" to "$apibase/kisskh/$type/$id",
-            "Frembed" to "https://frembed.surf/api/public/v1/movies/$id"
+            "KissKh" to "$apibase/kisskh/$type/$id"
         ) else listOf(
             "FStream" to "$apibase/fstream/$type/$id/season/$season?episode=$episode",
             "Wiflix" to "$apibase/wiflix/$type/$id/$season?episode=$episode",
             "Cpasmal" to "$apibase/cpasmal/$type/$id/$season/$episode",
             "Purstream" to "$apibase/purstream/tv/$id/stream?season=$season&episode=$episode",
             "SwiftFlow" to "$apibase/swiftflow/tv/$id/season/$season?episode=$episode",
-            "J1F" to "$apibase/j1f/$type/$id/season/$season?episode=$episode",
-            "KissKh" to "$apibase/kisskh/$type/$id$query",
-            "Frembed" to "https://frembed.surf/api/public/v1/tv/$id?sa=$season&epi=$episode"
+            "KissKh" to "$apibase/kisskh/$type/$id$query"
         )
 
         val requests = mutableListOf(
@@ -428,14 +424,6 @@ class Movix : MainAPI() {
                                 callback
                             )
 
-                            "Frembed" -> MovixLinks.parsefrembed(
-                                response,
-                                mainUrl,
-                                subCallback,
-                                callback
-                            )
-
-                            "J1F" -> MovixLinks.parseJ1F(response, mainUrl, subCallback, callback)
                             "SwiftFlow" -> MovixLinks.parseswiftflow(
                                 response,
                                 type,

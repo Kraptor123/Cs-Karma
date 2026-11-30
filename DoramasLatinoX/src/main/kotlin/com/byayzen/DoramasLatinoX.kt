@@ -188,25 +188,32 @@ class DoramasLatinoX : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val document = app.get(data).document
+        var foundAny = false
         document.select("li.dooplay_player_option").forEach { option ->
             val post = option.attr("data-post")
             val type = option.attr("data-type")
             val nume = option.attr("data-nume")
 
             if (post.isNotEmpty()) {
-                val apiUrl = "$mainUrl/wp-json/dooplayer/v2/$post/$type/$nume"
-                val response = app.get(apiUrl).text
-                val embedUrl =
-                    AppUtils.parseJson<EmbedResponse>(response).embedUrl?.replace("\\/", "/")
+                try {
+                    val apiUrl   = "$mainUrl/wp-json/dooplayer/v2/$post/$type/$nume"
+                    val response = app.get(apiUrl).text
+                    val embedUrl = AppUtils.parseJson<EmbedResponse>(response).embedUrl?.replace("\\/", "/")
 
-                if (!embedUrl.isNullOrEmpty()) {
-                    val iframe = app.get(embedUrl, referer = data).document.selectFirst("iframe")
-                        ?.attr("src")
-                    loadExtractor(iframe ?: embedUrl, embedUrl, subtitleCallback, callback)
+                    if (!embedUrl.isNullOrEmpty()) {
+                        val iframe = app.get(embedUrl, referer = data).document.selectFirst("iframe")
+                            ?.attr("src")
+                        loadExtractor(iframe ?: embedUrl, embedUrl, subtitleCallback) {
+                            foundAny = true
+                            callback(it)
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.d(name, "$nume: ${e.message}")
                 }
             }
         }
-        return true
+        return foundAny
     }
 
     data class EmbedResponse(

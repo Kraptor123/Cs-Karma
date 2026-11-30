@@ -209,9 +209,6 @@ data class FstreamLink(val url: String?)
 data class MovixPurstreamResponse(val sources: List<PurstreamSource>?)
 data class PurstreamSource(val url: String?, val name: String?, val format: String?)
 
-data class FrembedResponse(val result: FrembedResult?)
-data class FrembedResult(val items: List<FrembedItem>?)
-data class FrembedItem(val link: String?)
 
 data class MovixAnimeResponse(
     val name: String?,
@@ -307,10 +304,6 @@ suspend fun loadcustomextractor(
     val upperBrand = brand.uppercase()
 
     try {
-        if (url.contains("frembed.surf") || url.contains("frembed.click")) {
-            FrembedExtractor.getLinks(url, subtitlecallback, callback)
-        }
-
         if (url.contains("ansembed") || url.contains("ansembed.net")) {
             Ansembed().getUrl(url, referer, subtitlecallback) { link ->
                 launch {

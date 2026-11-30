@@ -13,5 +13,6 @@ class DoramasLatinoXPlugin: Plugin() {
         registerExtractorAPI(DoramasLatinoXExtractor())
         registerExtractorAPI(OkRuSSL())
         registerExtractorAPI(AbyssExtractor())
+        registerExtractorAPI(PlayerAbyss())
     }
 }

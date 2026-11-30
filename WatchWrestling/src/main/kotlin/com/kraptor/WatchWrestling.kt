@@ -155,7 +155,7 @@ class WatchWrestling : MainAPI() {
                     val job = launch {
                         try {
                             val midDoc     = app.get(videoUrl, referer = data).document
-                            val fastvidSrc = midDoc.selectFirst("iframe")?.attr("src")
+                            val fastvidSrc = midDoc.selectFirst("iframe#stream_iframe")?.attr("data-src")
 
                             if (!fastvidSrc.isNullOrBlank() && !fastvidSrc.startsWith("javascript")) {
                                 val fastvidUrl = fixUrl(fastvidSrc)
@@ -169,7 +169,7 @@ class WatchWrestling : MainAPI() {
                                     }
                                 } else {
                                     val encoded = fastDoc.selectFirst("script:containsData(atob)")?.data()
-                                        ?.let { Regex("""file:window\.atob\("([^"]+)"\)""").find(it) }
+                                        ?.let { Regex("""atob\("([^"]+)"\)""").find(it) }
                                         ?.groupValues?.get(1)
                                     if (encoded != null) {
                                         callback.invoke(

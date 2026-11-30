@@ -11,7 +11,7 @@ import com.lagradost.cloudstream3.utils.*
 import java.net.URLEncoder
 
 class Yablom : MainAPI() {
-    override var mainUrl              = "https://pobram.com"
+    override var mainUrl              = "https://zotrof.com"
     override var name                 = "Yakmov"
     override val hasMainPage          = true
     override var lang                 = "fr"
@@ -24,8 +24,8 @@ class Yablom : MainAPI() {
     companion object {
         private const val AUTH_COOKIE = "g=true"
         private const val TAG         = "Yakmov"
-        private const val FOLDER      = "17b12da"
-        private const val PR          = "pobram"
+        private const val FOLDER      = "770fbb7"
+        private const val PR          = "zotrof"
     }
 
     override val mainPage = mainPageOf(
