@@ -51,6 +51,8 @@ class MovixPlugin: Plugin() {
         registerExtractorAPI(Playmogo())
         registerExtractorAPI(Uqloadto())
         registerExtractorAPI(Vidaraa())
+        registerExtractorAPI(VidaraTo())
+        registerExtractorAPI(AllisonArgue())
         registerExtractorAPI(Bryantenunder())
         registerExtractorAPI(SendvidExtractor())
         registerExtractorAPI(MailRu())

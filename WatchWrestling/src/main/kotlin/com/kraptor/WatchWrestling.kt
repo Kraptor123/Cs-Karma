@@ -2,6 +2,7 @@
 
 package com.kraptor
 
+import com.lagradost.cloudstream3.network.WebViewResolver
 import android.util.Log
 import org.jsoup.nodes.Element
 import com.lagradost.cloudstream3.*
@@ -112,6 +113,7 @@ class WatchWrestling : MainAPI() {
     ): Boolean = coroutineScope {
         val document = app.get(data).document
         val jobs     = mutableListOf<kotlinx.coroutines.Job>()
+        val unresolved = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
         val found    = AtomicBoolean(false)
 
         val directRepeaters = document.select("div#displayContent div.episodeRepeater")
@@ -153,9 +155,10 @@ class WatchWrestling : MainAPI() {
                     )
 
                     val job = launch {
+                        var resolved = false
                         try {
                             val midDoc     = app.get(videoUrl, referer = data).document
-                            val fastvidSrc = midDoc.selectFirst("iframe#stream_iframe")?.attr("data-src")
+                            val fastvidSrc = midDoc.selectFirst("iframe#stream_iframe")?.attr("src")
 
                             if (!fastvidSrc.isNullOrBlank() && !fastvidSrc.startsWith("javascript")) {
                                 val fastvidUrl = fixUrl(fastvidSrc)
@@ -166,6 +169,7 @@ class WatchWrestling : MainAPI() {
                                 if (!embedSrc.isNullOrBlank() && !embedSrc.startsWith("javascript")) {
                                     if (loadCustomExtractor(sourceName, fixUrl(embedSrc), fastvidUrl, subtitleCallback, callback)) {
                                         found.set(true)
+                                        resolved = true
                                     }
                                 } else {
                                     val encoded = fastDoc.selectFirst("script:containsData(atob)")?.data()
@@ -178,12 +182,14 @@ class WatchWrestling : MainAPI() {
                                             }
                                         )
                                         found.set(true)
+                                        resolved = true
                                     }
                                 }
                             }
                         } catch (e: Exception) {
                             Log.d("WatchWrestling", "$hostTitle-$partLabel hata: ${e.message}")
                         }
+                        if (!resolved) unresolved.add("$hostTitle - $partLabel" to videoUrl)
                     }
                     jobs.add(job)
                 }
@@ -191,7 +197,54 @@ class WatchWrestling : MainAPI() {
         }
 
         jobs.joinAll()
+
+        var failures = 0
+        for ((sourceName, pageUrl) in unresolved) {
+            if (failures >= 3) break
+            if (webViewLink(sourceName, pageUrl, data, callback)) {
+                found.set(true)
+                failures = 0
+            } else {
+                failures++
+            }
+        }
         found.get()
+    }
+
+    private suspend fun webViewLink(
+        sourceName: String,
+        pageUrl: String,
+        referer: String,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val manifest = Regex("""\.m3u8|\.mpd""")
+        val request = try {
+            WebViewResolver(
+                interceptUrl = manifest,
+                userAgent = null,
+                useOkhttp = false,
+                script = "document.querySelectorAll('video').forEach(function(v){v.muted=true;v.play();});",
+                timeout = 15_000L
+            ).resolveUsingWebView(url = pageUrl, referer = referer).first
+        } catch (e: Exception) {
+            Log.d("WatchWrestling", "webview $sourceName: ${e.message}")
+            null
+        } ?: return false
+
+        val streamUrl = request.url.toString()
+        val dropped = setOf("host", "connection", "content-length", "accept-encoding", "range")
+        callback.invoke(
+            newExtractorLink(
+                sourceName,
+                sourceName,
+                streamUrl,
+                if (streamUrl.contains(".mpd")) ExtractorLinkType.DASH else ExtractorLinkType.M3U8
+            ) {
+                this.referer = request.header("Referer") ?: pageUrl
+                this.headers = request.headers.toMap().filterKeys { it.lowercase() !in dropped }
+            }
+        )
+        return true
     }
 
     private suspend fun loadCustomExtractor(

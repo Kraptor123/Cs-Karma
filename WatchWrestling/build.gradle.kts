@@ -1,5 +1,5 @@
 // ! Bu araç @Kraptor123 tarafından | @CS-Karma için yazılmıştır.
-version = 20
+version = 21
 
 cloudstream {
     authors     = listOf("kraptor")

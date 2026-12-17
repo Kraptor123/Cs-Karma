@@ -1,5 +1,5 @@
 // ! Bu araç @ByAyzen tarafından | @cs-karma için yazılmıştır.
-version = 34
+version = 35
 
 cloudstream {
     authors     = listOf("ByAyzen")

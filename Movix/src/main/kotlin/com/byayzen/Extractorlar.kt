@@ -36,7 +36,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import com.cskarma.ortak.extractor.*
 
 
-class Vidaraa : ExtractorApi() {
+open class Vidaraa : ExtractorApi() {
     override var name = "Vidaraa"
     override var mainUrl = "https://vidaraa.cc"
     override val requiresReferer = true
@@ -83,6 +83,14 @@ class Vidaraa : ExtractorApi() {
             }
         }
     }
+}
+
+class VidaraTo : Vidaraa() {
+    override var mainUrl = "https://vidara.to"
+}
+
+class AllisonArgue : Voe() {
+    override var mainUrl = "https://allisonargueworker.com"
 }
 
 class Ralphy : Voe() {

@@ -11,7 +11,7 @@ import com.lagradost.cloudstream3.utils.*
 import java.net.URLEncoder
 
 class Yablom : MainAPI() {
-    override var mainUrl              = "https://zotrof.com"
+    override var mainUrl              = "https://zagziv.com"
     override var name                 = "Yakmov"
     override val hasMainPage          = true
     override var lang                 = "fr"
@@ -24,8 +24,8 @@ class Yablom : MainAPI() {
     companion object {
         private const val AUTH_COOKIE = "g=true"
         private const val TAG         = "Yakmov"
-        private const val FOLDER      = "770fbb7"
-        private const val PR          = "zotrof"
+        private const val FOLDER      = "65b2ee4"
+        private const val PR          = "zagziv"
     }
 
     override val mainPage = mainPageOf(
@@ -93,16 +93,15 @@ class Yablom : MainAPI() {
         val res = app.get(url, headers = defaultHeaders)
         val document = res.document
 
-        val yiltitle = document.selectFirst("div.film-detail-title")?.text()?.trim() ?: return null
+        val title = document.selectFirst("h1.titre-lettres")?.text()?.trim() ?: return null
 
-        val year = Regex("""\((\d{4})\)""").find(yiltitle)?.groupValues?.get(1)?.toIntOrNull()
-        val title = yiltitle.replace(Regex("""\(\d{4}\)"""), "").trim()
+        val year = document.selectFirst("p.faits span")?.text()?.toIntOrNull()
 
-        val poster = fixUrlNull(document.selectFirst("div.film-detail-header img")?.attr("src"))
-        val plot = document.selectFirst("#film-synopsis-text")?.text()?.trim()
-        val tags = document.select("a.film-detail-cat").map { it.text() }
+        val poster = fixUrlNull(document.selectFirst("a.grande-affiche img")?.attr("src"))
+        val plot = document.selectFirst("p.resume__texte")?.text()?.trim()
+        val tags = document.select("a.genre").map { it.text() }
 
-        val recommendations = document.select("a.showcase-card").mapNotNull {
+        val recommendations = document.select("a.c__titre").mapNotNull {
             it.toRecommendationResult()
         }
 
@@ -116,14 +115,10 @@ class Yablom : MainAPI() {
     }
 
     private fun Element.toRecommendationResult(): SearchResponse? {
-        val title = this.selectFirst(".film-card-title")?.text()?.trim() ?: return null
+        val title = this.text().trim().ifEmpty { return null }
         val href = fixUrlNull(this.attr("href")) ?: return null
 
-        val posterUrl = fixUrlNull(this.selectFirst("img")?.attr("src"))
-
-        return newMovieSearchResponse(title, href, TvType.Movie) {
-            this.posterUrl = posterUrl
-        }
+        return newMovieSearchResponse(title, href, TvType.Movie)
     }
 
     override suspend fun loadLinks(
@@ -134,9 +129,17 @@ class Yablom : MainAPI() {
     ): Boolean {
         val res      = app.get(data, headers = defaultHeaders)
         val document = res.document
-        val iframe   = document.selectFirst("div.film-player iframe")?.attr("src") ?: return false
+        val iframe   = document.selectFirst("iframe.lecteur__film")?.attr("src")?.ifEmpty { null } ?: return false
 
-        return loadExtractor(fixUrl(iframe), "$mainUrl/", subtitleCallback, callback)
+        val player    = app.get(fixUrl(iframe), referer = "$mainUrl/")
+        val streamUrl = Regex("""file:\s*["']([^"']+\.m3u8[^"']*)["']""").find(player.text)?.groupValues?.get(1) ?: return false
+
+        callback.invoke(
+            newExtractorLink(name, name, streamUrl, ExtractorLinkType.M3U8) {
+                this.referer = player.url
+            }
+        )
+        return true
     }
 }
 

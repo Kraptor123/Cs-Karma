@@ -29,24 +29,23 @@ class SuperCartoons : MainAPI() {
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val url = if (page <= 1) request.data else "${request.data}?paged=$page"
-        val home = app.get(url).document.select("section.ts-thumbnail-view article").mapNotNull {
+        val url = if (page <= 1) request.data else "${request.data}page/$page/"
+        val home = app.get(url).document.select("a.c").mapNotNull {
             it.toSearchResult()
         }.distinctBy { it.url }
         return newHomePageResponse(request.name, home)
     }
 
     override suspend fun search(query: String, page: Int): SearchResponseList {
-        val url = if (page <= 1) "$mainUrl/?s=$query" else "$mainUrl/?paged=$page&s=$query"
-        val results = app.get(url).document.select("section.ts-thumbnail-view article").mapNotNull {
+        val results = app.get("$mainUrl/search/?s=$query").document.select("a.c").mapNotNull {
             it.toSearchResult()
         }.distinctBy { it.url }
-        return newSearchResponseList(results, hasNext = true)
+        return newSearchResponseList(results, hasNext = false)
     }
 
     private fun Element.toSearchResult(): SearchResponse? {
-        val title = this.selectFirst("h3.title")?.text() ?: return null
-        val href = fixUrlNull(this.selectFirst("a")?.attr("href")) ?: return null
+        val title = this.selectFirst("b")?.text() ?: return null
+        val href = fixUrlNull(this.attr("href")) ?: return null
         if (href.contains("/serie/")) return null
         return newMovieSearchResponse(title, href, TvType.Cartoon) {
             this.posterUrl = fixUrlNull(selectFirst("img")?.attr("src"))
@@ -61,16 +60,8 @@ class SuperCartoons : MainAPI() {
             this.posterUrl = fixUrlNull(document.selectFirst("meta[property=og:image]")?.attr("content"))
             this.plot = document.selectFirst("div.post-content p")?.text()?.trim()
             this.tags = document.select("ul.single-video-categories li a").map { it.text() }
-            this.recommendations = document.select("section.ts-thumbnail-view article").mapNotNull { it.toRecommendationResult() }
+            this.recommendations = document.select("a.c").mapNotNull { it.toSearchResult() }
             addActors(document.select("ul.single-video-tags li a").map { it.text() })
-        }
-    }
-
-    private fun Element.toRecommendationResult(): SearchResponse? {
-        val title = this.selectFirst("h3.title")?.text() ?: return null
-        val href = fixUrlNull(this.selectFirst("a")?.attr("href")) ?: return null
-        return newMovieSearchResponse(title, href, TvType.Cartoon) {
-            this.posterUrl = fixUrlNull(selectFirst("img")?.attr("src"))
         }
     }
 
@@ -81,7 +72,7 @@ class SuperCartoons : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val html = app.get(data).text
-        val videoUrl = Regex("""file:\s*["']([^"']+)["']""").find(html)?.groupValues?.get(1) ?: return false
+        val videoUrl = fixUrlNull(Regex("""<video[^>]*\ssrc=["']([^"']+)["']""").find(html)?.groupValues?.get(1)) ?: return false
 
         callback.invoke(
             newExtractorLink("SuperCartoons", "SuperCartoons", videoUrl, INFER_TYPE) {

@@ -6,7 +6,7 @@ import com.lagradost.cloudstream3.utils.ExtractorLink
 import org.jsoup.Jsoup
 
 object AnimeSama {
-    private const val baseUrl = "https://anime-sama.to"
+    private const val baseUrl = "https://anime-sama.tv"
     private const val searchUrl = "$baseUrl/template-php/defaut/fetch.php"
 
     private val headers = mapOf(
@@ -100,12 +100,10 @@ object AnimeSama {
 
                     val langLabel = if (lowerUrl.contains("/vf")) "VF" else "VOSTFR"
                     val cleanSeasonUrl = if (sUrl.endsWith("/")) sUrl else "$sUrl/"
-                    val epJsUrl = "${cleanSeasonUrl}episodes.js"
 
                     try {
-                        val jsRes = app.get(epJsUrl, headers = headers)
-                        val jsText = jsRes.text
-                        val extractedUrls = parseEpisodesJs(jsText, targetEpNum)
+                        val seasonHtml = app.get(cleanSeasonUrl, headers = headers).text
+                        val extractedUrls = resolveEpisodeLinks(seasonHtml, targetEpNum)
 
                         extractedUrls.forEach { playerUrl ->
                             val brandName = "ANIME-SAMA | $langLabel"
@@ -123,33 +121,18 @@ object AnimeSama {
         }
     }
 
-    private fun parseEpisodesJs(jsText: String, episodeNum: String): List<String> {
-        val links = mutableListOf<String>()
+    private data class LienResponse(val u: String? = null)
+
+    private suspend fun resolveEpisodeLinks(seasonHtml: String, episodeNum: String): List<String> {
         val epIdx = episodeNum.toIntOrNull() ?: 1
+        val jeton = Regex("""epsJeton\s*=\s*"([^"]+)"""").find(seasonHtml)?.groupValues?.get(1) ?: return emptyList()
 
-        val arrayRegex = """var\s+eps(\d+)\s*=\s*\[(.*?)\];""".toRegex(RegexOption.DOT_MATCHES_ALL)
-        val arrayMatches = arrayRegex.findAll(jsText).toList()
+        val lienIds = Regex("""var\s+eps\d+\s*=\s*\[(.*?)\];""", RegexOption.DOT_MATCHES_ALL).findAll(seasonHtml).mapNotNull { match ->
+            Regex("""["']lien:(\d+)["']""").findAll(match.groupValues[1]).map { it.groupValues[1] }.toList().getOrNull(epIdx - 1)
+        }.toList()
 
-        if (arrayMatches.isNotEmpty()) {
-            arrayMatches.forEach { match ->
-                val content = match.groupValues[2]
-                val urls = """["'](https?://[^"']+)["']""".toRegex().findAll(content).map { it.groupValues[1] }.toList()
-                val targetUrl = urls.getOrNull(epIdx - 1)
-                if (!targetUrl.isNullOrBlank()) {
-                    links.add(targetUrl)
-                }
-            }
-        }
-
-        if (links.isEmpty()) {
-            """https?://[^\s"'<>\\]+""".toRegex().findAll(jsText).forEach {
-                val url = it.value.replace("\\", "")
-                if (url.contains("embed") || url.contains("video") || url.contains("player") || url.contains("sendvid") || url.contains("sibnet") || url.contains("ansembed") || url.contains("vidmoly")) {
-                    links.add(url)
-                }
-            }
-        }
-
-        return links.distinct()
+        return lienIds.mapNotNull { id ->
+            app.get("$baseUrl/api/lien.php?j=$jeton&l=$id", headers = headers).parsedSafe<LienResponse>()?.u
+        }.distinct()
     }
 }
