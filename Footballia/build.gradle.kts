@@ -4,7 +4,7 @@ version = 9
 cloudstream {
     authors     = listOf("kraptor", "ByAyzen")
     language    = "en"
-    description = "1950’lerden günümüze… 40.000’den fazla maç ve 100.000’den fazla oyuncu."
+    description = "From the 1950s to today… over 40,000 matches and 100,000 players."
     status  = 1
     tvTypes = listOf("Live")
     iconUrl = "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://footballia.net/tr&size=48"

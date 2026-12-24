@@ -4,7 +4,7 @@ version = 0
 cloudstream {
     authors     = listOf("kraptor")
     language    = "tr"
-    description = "filmdizi"
+    description = "Movies and TV series"
 
     /**
      * Status int as the following:

@@ -48,16 +48,17 @@ class GnulaHD : MainAPI() {
 
     private fun Element.TypeSearchResponse(type: TvType): SearchResponse? {
         val title  = this.attr("title").ifEmpty { return null }
-        val href   = fixUrl(this.attr("href").ifEmpty { return null })
-        val img        = this.selectFirst("img")
-        val posterUrl  = img?.attr("data-lazy-src")?.ifEmpty { null }
+        val langs  = select("span.gnrd-lang").map { it.text() }
+        val href     = fixUrl(this.attr("href").ifEmpty { return null })
+        val img      = this.selectFirst("img")
+        val posterUrl = img?.attr("data-lazy-src")?.ifEmpty { null }
             ?: img?.attr("src")?.takeUnless { it.startsWith("data:") }
         val poster = fixUrlNull(posterUrl?.substringBefore("?"))
 
-        return when (type) {
-            TvType.TvSeries -> newTvSeriesSearchResponse(title, href, type) { this.posterUrl = poster }
-            TvType.Anime    -> newAnimeSearchResponse(title, href, type) { this.posterUrl = poster }
-            else            -> newMovieSearchResponse(title, href, type) { this.posterUrl = poster }
+        // AnimeSearchResponse is the only card with Dub/Sub tags; LAT and CAST are dubs.
+        return newAnimeSearchResponse(title, href, type) {
+            this.posterUrl = poster
+            addDubStatus(dubExist = "LAT" in langs || "CAST" in langs, subExist = "SUB" in langs)
         }
     }
 
