@@ -230,19 +230,19 @@ class Streamed() : MainAPI() {
 
         val sourceId = data.substringAfterLast("/")
 
-        Log.d("Ayzen", sourceId)
+        Log.d("Streamed", sourceId)
         val mapper = jacksonObjectMapper().registerKotlinModule()
 
         try {
             val apiUrl = "$mainUrl/api/matches/live"
 
-            Log.d("Ayzen", apiUrl)
+            Log.d("Streamed", apiUrl)
             val response = app.get(apiUrl)
             val txt = response.text
 
             val matches: List<Matches> = mapper.readValue(txt)
 
-            Log.d("Ayzen", "${matches.size}")
+            Log.d("Streamed", "${matches.size}")
             val match = matches.find { m ->
                 val hasSourceId = m.sources?.any { it.id == sourceId } == true
                 val isMatchId = m.id == sourceId
@@ -250,113 +250,68 @@ class Streamed() : MainAPI() {
             }
 
             if (match == null) {
-                Log.d("Ayzen", sourceId)
+                Log.d("Streamed", sourceId)
                 return@withContext false
             }
 
-            Log.d("Ayzen", "${match.title} ${match.sources?.size ?: 0}")
+            Log.d("Streamed", "${match.title} ${match.sources?.size ?: 0}")
 
-            fun viewersOf(s: Stream): Int {
-                return try {
-                    when (val v = s.viewers) {
-                        is Number -> v.toInt()
-                        is String -> v.toIntOrNull() ?: 0
-                        else -> 0
-                    }
-                } catch (e: Exception) { 0 }
-            }
+            val streams = match.sources.orEmpty().flatMap { source ->
+                val sType = source.source ?: return@flatMap emptyList<Stream>()
+                val sId   = source.id ?: return@flatMap emptyList<Stream>()
 
-            val allStreams = mutableListOf<Pair<Stream, String>>()
-
-            match.sources?.forEachIndexed { index, source ->
-                val sType = source.source
-                val sId = source.id
-                if (sType != null && sId != null) {
-                    try {
-                        val streamApiUrl = "$mainUrl/api/stream/$sType/$sId"
-                        Log.d("Ayzen", streamApiUrl)
-                        val sResponse = app.get(streamApiUrl).text
-                        val streams: List<Stream> = mapper.readValue(
-                            sResponse,
-                            object : com.fasterxml.jackson.core.type.TypeReference<List<Stream>>() {}
-                        )
-                        Log.d("Ayzen", "$index $sType ${streams.size}")
-
-                        if (streams.isNotEmpty()) {
-                            streams.forEach {
-                                allStreams.add(Pair(it, sType))
-                            }
-                        } else {
-                            allStreams.add(
-                                Pair(
-                                    Stream(
-                                        id = sId,
-                                        streamNo = 1,
-                                        language = "English",
-                                        embedUrl = "https://embed.st/embed/$sType/$sId/1",
-                                        source = sType,
-                                        hd = true,
-                                        viewers = 0
-                                    ),
-                                    sType
-                                )
-                            )
-                        }
-                    } catch (e: Exception) {
-                        allStreams.add(
-                            Pair(
-                                Stream(
-                                    id = sId,
-                                    streamNo = 1,
-                                    language = "English",
-                                    embedUrl = "https://embed.st/embed/$sType/$sId/1",
-                                    source = sType,
-                                    hd = true,
-                                    viewers = 0
-                                ),
-                                sType
-                            )
-                        )
-                    }
+                try {
+                    mapper.readValue<List<Stream>>(app.get("$mainUrl/api/stream/$sType/$sId").text)
+                } catch (e: Exception) {
+                    Log.e("Streamed", "$sType/$sId ${e.message}")
+                    emptyList<Stream>()
                 }
             }
 
-            val streamsWithPositiveViewers = allStreams.filter { viewersOf(it.first) > 0 }
-            val zeroViewerStreams = allStreams.filter { viewersOf(it.first) <= 0 }
-            val streamsToProcess: List<Pair<Stream, String>> =
-                streamsWithPositiveViewers.sortedByDescending { viewersOf(it.first) } + zeroViewerStreams
+            var found     = false
+            val nameCount = mutableMapOf<String, Int>()
 
-            Log.d("Ayzen", "${streamsToProcess.size}")
+            streams.sortedByDescending { it.viewers ?: 0 }.distinctBy { it.embedUrl }.forEach { stream ->
+                val embedUrl = stream.embedUrl ?: return@forEach
 
-            val processedStreams = mutableSetOf<String>()
-            var found            = false
-
-            streamsToProcess.forEachIndexed { idx, (stream, sourceType) ->
                 try {
-                    val embedUrl = stream.embedUrl.toString()
-                    if (embedUrl.isNotEmpty() && !processedStreams.contains(embedUrl)) {
-                        processedStreams.add(embedUrl)
+                    val embedHost = java.net.URI(embedUrl).let { "${it.scheme}://${it.host}" }
+                    val embedder  = Embedder()
+                    val extractor = if (embedHost == embedder.mainUrl) embedder else object : EmbedStreams() {
+                        override val mainUrl = embedHost
+                    }
 
-                        Log.d("Ayzen", embedUrl)
-                        val linkCallback: (ExtractorLink) -> Unit = { link ->
-                            found = true
-                            callback.invoke(link)
-                        }
-                        if (!loadExtractor(embedUrl, mainUrl, subtitleCallback, linkCallback)) {
-                            val embedHost = java.net.URI(embedUrl).let { "${it.scheme}://${it.host}" }
-                            object : EmbedStreams() {
-                                override val mainUrl = embedHost
-                            }.getUrl(embedUrl, mainUrl, subtitleCallback, linkCallback)
-                        }
+                    val links = mutableListOf<ExtractorLink>()
+                    extractor.getUrl(embedUrl, "$mainUrl/", subtitleCallback) { links.add(it) }
+
+                    val baseName = listOfNotNull(stream.source?.uppercase(), stream.label, stream.language)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" - ")
+
+                    links.forEach { link ->
+                        found = true
+                        val count = (nameCount[baseName] ?: 0) + 1
+                        nameCount[baseName] = count
+                        val linkName = if (count > 1) "$baseName ($count)" else baseName
+                        callback.invoke(newExtractorLink(
+                            source = name,
+                            name   = linkName,
+                            url    = link.url,
+                            type   = link.type
+                        ) {
+                            this.quality = link.quality
+                            this.referer = link.referer
+                            this.headers = link.headers
+                        })
                     }
                 } catch (e: Exception) {
-                    Log.e("Ayzen", "$idx")
+                    Log.e("Streamed", "$embedUrl ${e.message}")
                 }
             }
 
             return@withContext found
         } catch (e: Exception) {
-            Log.e("Streamed", "İframe yok")
+            Log.e("Streamed", "${e.message}")
             return@withContext false
         }
     }
@@ -388,6 +343,7 @@ class Streamed() : MainAPI() {
         @JsonProperty("embedUrl") val embedUrl: String?,
         @JsonProperty("source") val source: String?,
         @JsonProperty("hd") val hd: Boolean?,
-        @JsonProperty("viewers") val viewers: Int?
+        @JsonProperty("viewers") val viewers: Int?,
+        @JsonProperty("label") val label: String?
     )
 }

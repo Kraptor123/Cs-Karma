@@ -11,14 +11,9 @@ import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import okhttp3.Request
 
-open class EmbedSporty : EmbedStreams() {
-    override val name = "EmbedSporty"
-    override val mainUrl = "https://embed.st"
-}
-
 open class EmbedStreams : ExtractorApi() {
     override val name = "EmbedStreams"
-    override val mainUrl = "https://embedsports.top"
+    override val mainUrl = "https://streamer.st"
     override val requiresReferer = true
 
     companion object {
@@ -76,48 +71,14 @@ open class EmbedStreams : ExtractorApi() {
             ?: additional.firstOrNull { MANIFEST_REGEX.containsMatchIn(it.url.toString()) }
             ?: return
 
-        processVideoUrl(url, request, callback)
+        processVideoUrl(request, callback)
     }
 
     private suspend fun processVideoUrl(
-        embedUrl: String,
         request: Request,
         callback: (ExtractorLink) -> Unit
     ) {
         val videoUrl = request.url.toString()
-        val target = "$embedUrl $videoUrl".lowercase()
-        val kaynakAdı = if (target.contains("alpha")) {
-            "Alpha-Most Reliable 720p 30fps"
-        } else if (target.contains("bravo")) {
-            "Bravo-High FPS but Low Bitrate"
-        } else if (target.contains("charlie")) {
-            "Charlie-May sometimes have poor quality"
-        } else if (target.contains("delta")) {
-            "Delta-Backup, not bad (may lag/fail to load)"
-        } else if (target.contains("echo")) {
-            "Echo-Decent quality"
-        } else if (target.contains("foxtrot")) {
-            "Foxtrot"
-        } else if (target.contains("golf")) {
-            "Golf-High quality, direct from source"
-        } else if (target.contains("intel")) {
-            "Intel-Wide event coverage, questionable quality"
-        } else if (target.contains("admin") || target.contains("poocloud")) {
-            "Admin-Added by admin"
-        } else if (target.contains("hotel")) {
-            "Hotel-Very high quality"
-        } else {
-            val sourceFromUrl = if (embedUrl.contains("/embed/")) {
-                embedUrl.substringAfter("/embed/").substringBefore("/").trim()
-            } else {
-                ""
-            }
-            if (sourceFromUrl.isNotEmpty()) {
-                sourceFromUrl.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
-            } else {
-                "Streamed"
-            }
-        }
 
         val linkType = if (videoUrl.contains(".mpd", ignoreCase = true)) {
             ExtractorLinkType.DASH
@@ -126,8 +87,8 @@ open class EmbedStreams : ExtractorApi() {
         }
 
         callback.invoke(newExtractorLink(
-            source = kaynakAdı,
-            name = kaynakAdı,
+            source = name,
+            name = name,
             url = videoUrl,
             type = linkType
         ) {
