@@ -2,6 +2,7 @@
 
 package com.kraptor
 
+import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import android.util.Log
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
@@ -256,6 +257,9 @@ class Streamed() : MainAPI() {
 
             Log.d("Streamed", "${match.title} ${match.sources?.size ?: 0}")
 
+            val kingdomeFound = loadKingdome(match.title.orEmpty(), callback)
+            val matchliFound  = loadMatchli(match.title.orEmpty(), callback)
+
             val streams = match.sources.orEmpty().flatMap { source ->
                 val sType = source.source ?: return@flatMap emptyList<Stream>()
                 val sId   = source.id ?: return@flatMap emptyList<Stream>()
@@ -268,7 +272,8 @@ class Streamed() : MainAPI() {
                 }
             }
 
-            var found     = false
+            var found     = kingdomeFound || matchliFound
+            var webFound  = false
             val nameCount = mutableMapOf<String, Int>()
 
             streams.sortedByDescending { it.viewers ?: 0 }.distinctBy { it.embedUrl }.forEach { stream ->
@@ -277,7 +282,10 @@ class Streamed() : MainAPI() {
                 try {
                     val embedHost = java.net.URI(embedUrl).let { "${it.scheme}://${it.host}" }
                     val embedder  = Embedder()
-                    val extractor = if (embedHost == embedder.mainUrl) embedder else object : EmbedStreams() {
+                    val isWebView = embedHost != embedder.mainUrl
+                    if (isWebView && webFound) return@forEach
+
+                    val extractor = if (!isWebView) embedder else object : EmbedStreams() {
                         override val mainUrl = embedHost
                     }
 
@@ -287,6 +295,8 @@ class Streamed() : MainAPI() {
                     val baseName = listOfNotNull(stream.source?.uppercase(), stream.label, stream.language)
                         .filter { it.isNotBlank() }
                         .joinToString(" - ")
+
+                    if (isWebView && links.isNotEmpty()) webFound = true
 
                     links.forEach { link ->
                         found = true
@@ -317,6 +327,83 @@ class Streamed() : MainAPI() {
     }
 
 
+
+    private suspend fun loadKingdome(title: String, callback: (ExtractorLink) -> Unit): Boolean {
+        return try {
+            val wanted    = normalizeTurkish(title)
+            val event     = app.get("https://kingdome.info/api/matches").parsedSafe<Array<KingdomeCategory>>()
+                ?.flatMap { it.matches.orEmpty() }
+                ?.find { normalizeTurkish(it.match.orEmpty()) == wanted }
+                ?: return false
+            val channel   = event.url?.substringAfterLast("/") ?: return false
+            val streamUrl = "https://dovomin.cyou/$channel?x=.m3u8"
+
+            callback.invoke(newExtractorLink(
+                source = name,
+                name   = "Kingdome",
+                url    = streamUrl,
+                type   = ExtractorLinkType.M3U8
+            ) {
+                this.referer = "https://kingdome.top/"
+            })
+            true
+        } catch (e: Exception) {
+            Log.e("Streamed", "Kingdome ${e.message}")
+            false
+        }
+    }
+
+    private suspend fun loadMatchli(title: String, callback: (ExtractorLink) -> Unit): Boolean {
+        return try {
+            val slug      = title.lowercase().replace("&", "and").replace(Regex("[^a-z0-9]+"), "-").trim('-')
+            val path      = app.get("https://streampk.net/").document
+                .selectFirst("a[href$=/$slug-live-stream]")?.attr("href") ?: return false
+            val player    = Regex("""https://soccerstreamlinks\.st/player\.php/[a-z0-9-]+""")
+                .find(app.get("https://streampk.net$path").text)?.value ?: return false
+            val channel   = app.get("$player?_player_data=1", referer = player).parsedSafe<PlayerData>()?.u ?: return false
+            val id        = channel.substringAfter("id=", "").ifEmpty { return false }
+            val embed     = app.get("https://s3.vertex.st/api/player.php?id=$id", referer = channel)
+                .parsedSafe<PlayerUrl>()?.url ?: return false
+            val source    = Regex("\"src\":\"(https:[^\"]+)\"")
+                .find(app.get(embed, referer = "https://s3.vertex.st/").text)?.groupValues?.get(1) ?: return false
+            val streamUrl = parseJson<String>("\"$source\"")
+
+            callback.invoke(newExtractorLink(
+                source = name,
+                name   = "Matchli",
+                url    = streamUrl,
+                type   = ExtractorLinkType.M3U8
+            ) {
+                this.referer = "https://matchli.st/"
+                this.headers = mapOf("Origin" to "https://matchli.st")
+            })
+            true
+        } catch (e: Exception) {
+            Log.e("Streamed", "Matchli ${e.message}")
+            false
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    data class PlayerData(
+        @JsonProperty("u") val u: String?
+    )
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    data class PlayerUrl(
+        @JsonProperty("url") val url: String?
+    )
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    data class KingdomeCategory(
+        @JsonProperty("matches") val matches: List<KingdomeMatch>?
+    )
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    data class KingdomeMatch(
+        @JsonProperty("match") val match: String?,
+        @JsonProperty("url") val url: String?
+    )
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     data class Matches(

@@ -17,9 +17,6 @@ open class EmbedStreams : ExtractorApi() {
     override val requiresReferer = true
 
     companion object {
-        private const val PLAYER_USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.7103.48 Safari/537.36"
-
         private val DROPPED_HEADERS = setOf(
             "host", "connection", "content-length", "accept-encoding", "range"
         )
@@ -56,10 +53,10 @@ open class EmbedStreams : ExtractorApi() {
         val resolver = WebViewResolver(
             interceptUrl = MANIFEST_REGEX,
             additionalUrls = listOf(MANIFEST_REGEX),
-            userAgent = PLAYER_USER_AGENT,
+            userAgent = null,
             useOkhttp = false,
             script = PLAY_SCRIPT,
-            timeout = 20_000L
+            timeout = 10_000L
         )
 
         val (intercepted, additional) = resolver.resolveUsingWebView(
@@ -109,8 +106,6 @@ open class EmbedStreams : ExtractorApi() {
                 headers[key] = value
             }
         }
-
-        headers["User-Agent"] = PLAYER_USER_AGENT
 
         return headers
     }
